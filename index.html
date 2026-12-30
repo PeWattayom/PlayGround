@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>บันไดงู 99 ช่อง</title>
+  <style>
+    :root{--ink:#263238;--cream:#fffaf0;--teal:#176b62;--gold:#f6c85f;--red:#dc5a51;--blue:#3d86c8}
+    *{box-sizing:border-box} body{margin:0;font-family:"Noto Sans Thai","Trebuchet MS",sans-serif;color:var(--ink);background:#e6dcc4;overflow-x:hidden}
+    button,input,select{font:inherit} button{cursor:pointer}
+    .shell{min-height:100vh;display:grid;grid-template-columns:minmax(600px,1fr) 320px;gap:16px;padding:16px;max-width:1320px;margin:auto}
+    .board-wrap{position:relative;aspect-ratio:1/1;max-height:calc(100vh - 32px);border:10px solid #4b3b2c;border-radius:16px;background:#f7edcf;box-shadow:0 12px 30px #0002;overflow:hidden}
+    #board{position:absolute;inset:0;width:100%;height:100%;display:block}
+    .side{background:#fffdf7;border:1px solid #d6c9ac;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 8px 22px #0001;max-height:calc(100vh - 32px)}
+    h1{font-size:26px;margin:0;color:#2e574d}.eyebrow{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#9b7b3d}
+    .setup{display:flex;flex-direction:column;gap:10px}.player-row{display:grid;grid-template-columns:34px 1fr 110px;align-items:center;gap:8px}.num{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:white;font-weight:900}
+    input,select{height:42px;border:1px solid #cfc5a9;border-radius:9px;padding:0 10px;background:white;color:var(--ink)}
+    .action{height:54px;border:0;border-radius:12px;background:var(--teal);color:white;font-weight:900;font-size:18px;box-shadow:0 5px 0 #0f4e48}.action:active{transform:translateY(3px);box-shadow:0 2px 0 #0f4e48}.action:disabled{background:#aaa;box-shadow:0 5px 0 #777}
+    .dice-zone{text-align:center;background:#f5edda;border-radius:12px;padding:12px}.dice{width:86px;height:86px;margin:auto;border-radius:18px;background:white;border:3px solid #d5b866;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:12px;box-shadow:0 6px 14px #0001}
+    .pip{width:12px;height:12px;border-radius:50%;background:#263238;place-self:center}.dice.rolling{animation:roll .12s linear infinite}@keyframes roll{50%{transform:rotate(12deg) scale(.94)}}
+    .status{min-height:54px;text-align:center;font-weight:800;line-height:1.35}.players{display:grid;gap:6px}.card{display:grid;grid-template-columns:12px 1fr auto;gap:8px;align-items:center;padding:8px;border-radius:9px;background:#f7f4eb;border:1px solid transparent}.card.active{border-color:#d0ad4c;background:#fff7d9}.dot{width:10px;height:10px;border-radius:50%}.card small{color:#777}.winner{position:absolute;inset:0;background:#263238cc;display:none;place-items:center;z-index:30}.winner.show{display:grid}.winner-box{background:white;border-radius:18px;padding:28px;text-align:center;min-width:260px}.winner-box h2{margin:8px 0}.winner-box button{height:44px;border:0;border-radius:9px;background:var(--teal);color:white;padding:0 18px;font-weight:900}
+    @media(max-width:900px){.shell{grid-template-columns:1fr;padding:8px}.board-wrap{max-height:none}.side{max-height:none}.dice-zone{position:fixed;z-index:20;right:10px;bottom:10px;width:112px;padding:6px}.dice{width:70px;height:70px;padding:8px}.status{max-width:calc(100% - 120px);min-height:40px;margin-right:120px}.action{position:fixed;z-index:21;left:12px;right:132px;bottom:12px;height:64px}.side h1{font-size:22px}}
+  </style>
+</head>
+<body>
+<div class="shell">
+  <div class="board-wrap"><canvas id="board"></canvas><div class="winner" id="winner"><div class="winner-box"><div class="eyebrow">ผู้ชนะ</div><h2 id="winnerName"></h2><button id="playAgain">เล่นอีกครั้ง</button></div></div></div>
+  <aside class="side">
+    <div><div class="eyebrow">เกมคลาสสิก</div><h1>บันไดงู 99 ช่อง</h1></div>
+    <div class="setup" id="setup"></div>
+    <button class="action" id="mainBtn">เริ่มเกม</button>
+    <div class="status" id="status">ตั้งชื่อผู้เล่นและเลือกคน/AI</div>
+    <div class="dice-zone"><div class="dice" id="dice"></div></div>
+    <div class="players" id="players"></div>
+  </aside>
+</div>
+<script>
+const snakes={16:6,47:26,49:11,56:53,62:19,64:60,87:24,93:73,95:75,98:78};
+const ladders={1:38,4:14,9:31,21:42,28:84,36:44,51:67,71:91,80:100};
+const colors=['#e65a50','#3d86c8','#54a66a','#9b66bd'];
+let players=[],turn=0,pos={},started=false,animating=false;
+const board=document.getElementById('board'),ctx=board.getContext('2d'),setup=document.getElementById('setup'),statusEl=document.getElementById('status'),diceEl=document.getElementById('dice'),mainBtn=document.getElementById('mainBtn'),playersEl=document.getElementById('players');
+function buildSetup(){let h='';for(let i=0;i<4;i++){h+=`<div class="player-row"><span class="num" style="background:${colors[i]}">${i+1}</span><input id="name${i}" maxlength="12" value="${i===0?'ผู้เล่น 1':'ผู้เล่น '+(i+1)}" ${i>=2?'disabled':''}><select id="type${i}"><option value="human">คน</option><option value="ai">AI</option></select></div>`}setup.innerHTML=h;for(let i=0;i<4;i++){document.getElementById('type'+i).onchange=e=>{if(i>0)document.getElementById('name'+i).disabled=i>1?e.target.value==='human'&&document.getElementById('type'+(i-1)).value==='human':false};}}
+function resize(){const r=board.getBoundingClientRect();board.width=Math.round(r.width*devicePixelRatio);board.height=Math.round(r.height*devicePixelRatio);ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);draw()}
+function point(n){n=Math.max(1,Math.min(n,100));let row=Math.floor((n-1)/10),posIn=(n-1)%10;if(row%2===1)posIn=9-posIn;return{x:(posIn+.5)*board.clientWidth/10,y:(9-row+.5)*board.clientHeight/10}}
+function draw(){const w=board.clientWidth,h=board.clientHeight;ctx.clearRect(0,0,w,h);const s=w/10;for(let n=100;n>=1;n--){let p=point(n);ctx.fillStyle=(Math.floor((n-1)/10)%2===0)?((n%2===0?'#f8e7b5':'#dfe5b7')):((n%2===0?'#dfe5b7':'#f8e7b5'));ctx.fillRect(p.x-s/2,p.y-s/2,s,s);ctx.fillStyle='#735f41';ctx.font=`bold ${Math.max(10,s*.17)}px sans-serif`;ctx.textAlign='left';ctx.fillText(n,p.x-s*.43,p.y-s*.30)}
+for(let i=1;i<=10;i++){ctx.beginPath();ctx.moveTo(i*s,0);ctx.lineTo(i*s,h);ctx.strokeStyle='#c8b98d';ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*s);ctx.lineTo(w,i*s);ctx.stroke()}
+ctx.lineCap='round';for(const [from,to] of Object.entries(ladders)){let a=point(+from),b=point(+to);drawLadder(a,b)}for(const [from,to] of Object.entries(snakes)){let a=point(+from),b=point(+to);drawSnake(a,b)}
+for(let i=0;i<players.length;i++){if(pos[i]!=null){let p=point(pos[i]);ctx.beginPath();ctx.arc(p.x+(i%2?8:-8),p.y+(i>1?8:-8),s*.18,0,Math.PI*2);ctx.fillStyle=colors[i];ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=3;ctx.stroke();}}
+}
+function drawLadder(a,b){ctx.strokeStyle='#b88a43';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(a.x-7,a.y);ctx.lineTo(b.x-7,b.y);ctx.moveTo(a.x+7,a.y);ctx.lineTo(b.x+7,b.y);ctx.stroke();for(let t=.15;t<.9;t+=.18){let x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;ctx.beginPath();ctx.moveTo(x-8,y);ctx.lineTo(x+8,y);ctx.stroke()}}
+function drawSnake(a,b){ctx.strokeStyle='#397f57';ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(a.x,a.y);let dx=b.x-a.x,dy=b.y-a.y;ctx.bezierCurveTo(a.x+dx*.15,a.y+dy*.15,a.x-dx*.15,b.y,b.x,b.y);ctx.stroke();ctx.fillStyle='#d9a43a';ctx.beginPath();ctx.arc(a.x,a.y,11,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(a.x-4,a.y-3,2,0,7);ctx.arc(a.x+4,a.y-3,2,0,7);ctx.fill()}
+function pipPositions(n){const map={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};return map[n]||[]}
+function renderDice(n=1){diceEl.innerHTML='';const taken=new Set(pipPositions(n));for(let i=0;i<9;i++){let d=document.createElement('span');if(taken.has(i))d.className='pip';diceEl.appendChild(d)}}
+function renderPlayers(){playersEl.innerHTML=players.map((p,i)=>`<div class="card ${i===turn?'active':''}"><span class="dot" style="background:${colors[i]}"></span><span>${p.name}<br><small>${p.type==='ai'?'คอมพิวเตอร์':'ผู้เล่น'} · ช่อง ${pos[i]||1}</small></span><b>${pos[i]||1}</b></div>`).join('')}
+async function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
+async function moveOne(i,to){while(pos[i]<to){pos[i]++;draw();await sleep(160)}while(pos[i]>to){pos[i]--;draw();await sleep(160)}}
+async function takeTurn(){if(animating)return;animating=true;const p=players[turn];statusEl.textContent=`${p.name} กำลังทอยลูกเต๋า...`;diceEl.classList.add('rolling');for(let i=0;i<8;i++){renderDice(Math.floor(Math.random()*6)+1);await sleep(70)}diceEl.classList.remove('rolling');const roll=Math.floor(Math.random()*6)+1;renderDice(roll);await sleep(220);
+let start=pos[turn]||1;if(start===98&&roll>1){statusEl.textContent=`${p.name} ทอย ${roll} แต้ม — เดินถอยหลัง!`;await moveOne(turn,99);for(let k=2;k<=roll;k++){pos[turn]--;draw();await sleep(220)} }else{let end=start+roll;if(end>100){statusEl.textContent=`${p.name} ทอย ${roll} แต้ม ต้องได้พอดี!`;await sleep(700)}else{await moveOne(turn,end)}}
+let n=pos[turn];if(ladders[n]){statusEl.textContent=`เจอปีบันได! ขึ้นไปช่อง ${ladders[n]}`;await sleep(500);await moveOne(turn,ladders[n])}else if(snakes[n]){statusEl.textContent=`ตกหางงู! ลงไปช่อง ${snakes[n]}`;await sleep(500);await moveOne(turn,snakes[n])}
+n=pos[turn];renderPlayers();if(n===100){document.getElementById('winnerName').textContent=p.name+' ชนะ!';document.getElementById('winner').classList.add('show');animating=false;return}await sleep(350);turn=(turn+1)%players.length;renderPlayers();statusEl.textContent=players[turn].name+' เป็นตา';animating=false;mainBtn.disabled=false;if(players[turn].type==='ai')setTimeout(takeTurn,700)}
+function start(){players=[];let count=0;for(let i=0;i<4;i++){let type=document.getElementById('type'+i).value,name=document.getElementById('name'+i).value.trim();if(i===0||type==='ai'||(i===1&&document.getElementById('name1').value.trim())){count++;players.push({name:name||'ผู้เล่น '+(i+1),type})}}if(players.length<2)players.push({name:'AI 2',type:'ai'});players=players.slice(0,4);for(let i=0;i<players.length;i++)pos[i]=1;turn=0;started=true;setup.style.display='none';document.getElementById('winner').classList.remove('show');mainBtn.textContent='ทอยลูกเต๋า';mainBtn.disabled=false;statusEl.textContent=players[0].name+' เป็นคนแรก';renderPlayers();draw();if(players[0].type==='ai'){mainBtn.disabled=true;setTimeout(takeTurn,700)}}
+mainBtn.onclick=()=>{if(!started){start()}else if(!animating){mainBtn.disabled=true;takeTurn()}};
+document.getElementById('playAgain').onclick=()=>{started=false;setup.style.display='flex';document.getElementById('winner').classList.remove('show');mainBtn.textContent='เริ่มเกม';statusEl.textContent='ตั้งชื่อผู้เล่นและเลือกคน/AI';pos={};turn=0;draw();renderPlayers()};
+buildSetup();renderDice(1);new ResizeObserver(resize).observe(board);resize();renderPlayers();
+</script>
+</body>
+</html>
